@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eyes on Taiwan: Wagui (Tablet Fix v53)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Poppins:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Poppins', 'Noto Sans TC', sans-serif;
+            background-color: #fdf6e3;
+            padding-bottom: 500px;
+        }
+
+        .role-card {
+            transition: all 0.2s ease;
+            border-left-width: 6px;
+        }
+        .role-common { border-left-color: #10b981; background-color: #ecfdf5; }
+        .role-a { border-left-color: #3b82f6; background-color: #eff6ff; margin-right: 1.5rem; }
+        .role-b { border-left-color: #ef4444; background-color: #fef2f2; margin-left: 1.5rem; }
+
+        .dimmed { opacity: 0.3; filter: grayscale(1); transform: scale(0.98); }
+
+        .active-sentence {
+            transform: scale(1.02);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            background-color: #fffbeb !important;
+            border-left-color: #d97706 !important;
+            opacity: 1 !important;
+            filter: none !important;
+            z-index: 10;
+        }
+
+        .recording-pulse { animation: pulse-red 1.5s infinite; }
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .keyword-click {
+            color: #ea580c;
+            font-weight: bold;
+            cursor: pointer;
+            border-bottom: 2px dashed #fdba74;
+        }
+        .keyword-click:hover {
+            background-color: #ffedd5;
+            color: #c2410c;
+        }
+
+        .eval-correct {
+            color: #16a34a;
+            font-weight: bold;
+            border-bottom: 2px solid #86efac;
+            padding: 0 2px;
+        }
+        .eval-missed {
+            color: #ea580c;
+            font-weight: bold;
+            border-bottom: 2px dashed #fdba74;
+            padding: 0 2px;
+            cursor: pointer;
+            background-color: #fff7ed;
+        }
+        .eval-missed:hover {
+            background-color: #ffedd5;
+        }
+        .eval-missed::after {
+            content: "\f028";
+            font-family: "Font Awesome 6 Free";
+            font-weight: 900;
+            font-size: 0.7em;
+            margin-left: 2px;
+            opacity: 0.5;
+            vertical-align: top;
+        }
+
+        .accordion-content {
+            transition: max-height 0.3s ease-out, opacity 0.3s ease-out;
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+        }
+        .accordion-content.open {
+            max-height: 500px;
+            opacity: 1;
+        }
+
+        .history-bar { transition: width 1s ease-out; }
+        .score-high { color: #16a34a; }
+        .score-mid { color: #d97706; }
+        .score-low { color: #dc2626; }
+        
+        @keyframes bounceIn {
+            0% { opacity: 0; transform: scale(0.9); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .animate-bounce-in {
+            animation: bounceIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center py-4 px-3">
+
+    <!-- 瀏覽器開啟提示 (預設 hidden，由 JS 決定是否顯示) -->
+    <div id="browserHintModal" class="fixed inset-0 bg-black/80 z-[100] flex items-center justify-center p-4 backdrop-blur-sm hidden">
+        <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 text-center animate-bounce-in border-4 border-orange-100">
+            <div class="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="fas fa-compass text-3xl text-orange-500"></i>
+            </div>
+            <h3 class="text-xl font-bold text-gray-800 mb-2">⚠️ 準備練習</h3>
+            <div class="text-sm text-gray-600 mb-6 leading-relaxed text-left bg-gray-50 p-3 rounded-lg">
+                <p class="mb-2"><i class="fas fa-info-circle text-blue-500 mr-1"></i> 請點擊下方按鈕並<strong>允許麥克風權限</strong>。</p>
+                <p class="text-xs text-gray-400 mt-2">* 若頁面重新整理，請稍候，這是正常現象。</p>
+            </div>
+            <button id="startPracticeBtn" type="button" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-lg transition shadow-md transform active:scale-95 flex justify-center items-center gap-2">
+                <span>我知道了，開始練習！</span>
+            </button>
+        </div>
+    </div>
+
+    <header class="w-full max-w-3xl bg-white rounded-2xl shadow-sm border border-orange-100 p-3 mb-4 sticky top-2 z-40">
+        <div class="flex flex-col md:flex-row justify-between items-center gap-2">
+            <div class="flex items-center gap-2">
+                <span class="bg-orange-100 text-orange-600 text-[10px] font-bold px-2 py-0.5 rounded-full">v53 TabletFix</span>
+                <h1 class="text-lg font-bold text-gray-800">Eyes on Taiwan: <span class="text-orange-600">Wagui</span></h1>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <div class="flex bg-gray-100 p-1 rounded-lg">
+                    <button onclick="setRoleFilter('all')" class="role-filter-btn px-3 py-1 rounded-md text-xs font-bold transition bg-gray-800 text-white shadow-sm" data-role="all">👥 全體</button>
+                    <button onclick="setRoleFilter('A')" class="role-filter-btn px-3 py-1 rounded-md text-xs font-bold transition text-gray-500 hover:bg-blue-50" data-role="A">🔵 A生</button>
+                    <button onclick="setRoleFilter('B')" class="role-filter-btn px-3 py-1 rounded-md text-xs font-bold transition text-gray-500 hover:bg-red-50" data-role="B">🔴 B生</button>
+                </div>
+                <button onclick="toggleHistory()" class="bg-white border border-gray-200 text-gray-600 px-3 py-1 rounded-lg text-xs font-bold hover:bg-gray-50 transition shadow-sm ml-1">
+                    <i class="fas fa-history text-orange-500"></i> 歷程
+                </button>
+            </div>
+        </div>
+
+        <div class="mt-2 border-t border-gray-100 pt-2">
+            <button onclick="toggleInstructions()" class="flex items-center gap-1 text-xs text-blue-500 hover:text-blue-700 font-bold w-full justify-center">
+                <i class="fas fa-info-circle"></i> 
+                <span>使用說明 (點擊展開)</span>
+                <i id="chevron" class="fas fa-chevron-down transition-transform"></i>
+            </button>
+            
+            <div id="instructions" class="accordion-content text-xs text-gray-600 mt-2 bg-blue-50 rounded-lg p-3 shadow-inner">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-y-2 gap-x-4 mb-3">
+                    <li class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-green-500"></span> <strong>綠色</strong>：兩人 (Opening & Closing)</li>
+                    <li class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-blue-500"></span> <strong>藍色</strong>：A 同學 (Host A)</li>
+                    <li class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-500"></span> <strong>紅色</strong>：B 同學 (Host B)</li>
+                </div>
+                
+                <div class="border-t border-blue-200 pt-2 mt-2">
+                    <p class="font-bold text-blue-800 mb-2">🚀 練習三步驟：</p>
+                    <ol class="list-none space-y-2">
+                        <li class="flex items-start gap-2">
+                            <span class="bg-orange-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0">1</span>
+                            <span><strong>點擊單句</strong>：請先點選您要練習的那一句話（會變色選取）。</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="bg-red-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0">2</span>
+                            <span><strong>按下錄音</strong>：點擊下方的紅色麥克風按鈕，開始錄音。</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="bg-blue-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0">3</span>
+                            <span><strong>查看結果</strong>：停止後會自動評分，並可按藍色按鈕聽回放。</span>
+                        </li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div id="historyPanel" class="fixed inset-0 bg-black/50 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden animate-fade-in-up">
+            <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-orange-50">
+                <h3 class="font-bold text-gray-800"><i class="fas fa-chart-line text-orange-500 mr-2"></i> 練習進度歷程</h3>
+                <button onclick="toggleHistory()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4 overflow-y-auto flex-1 space-y-3" id="historyList"></div>
+            <div class="p-3 border-t border-gray-100 bg-gray-50 text-center">
+                <button onclick="clearHistory()" class="text-xs text-red-400 hover:text-red-600 underline">清除所有紀錄</button>
+            </div>
+        </div>
+    </div>
+
+    <main id="scriptContainer" class="max-w-3xl w-full space-y-3 mb-4">
+        <!-- Content -->
+    </main>
+    
+    <div class="h-24 w-full"></div>
+
+    <!-- 底部控制台 -->
+    <div class="fixed bottom-0 left-0 right-0 bg-white/98 backdrop-blur shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.15)] z-50 border-t border-gray-200" id="controlBar">
+        
+        <!-- 音檔載入區 (Universal Access) -->
+        <div class="file-upload-wrapper hidden">
+             <input type="file" id="teacherFileInput" accept="audio/*" class="hidden">
+        </div>
+
+        <div class="max-w-3xl mx-auto p-3 flex flex-col gap-2">
+            
+            <div id="evalResultPanel" class="hidden bg-orange-50 rounded-lg p-3 border border-orange-200 relative animate-fade-in-up">
+                <button onclick="closeEvalPanel()" class="absolute top-2 right-2 text-gray-400 hover:text-gray-600 text-xs"><i class="fas fa-times"></i></button>
+                <div class="flex items-center justify-between mb-2 border-b border-orange-200 pb-2">
+                    <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">評測結果</span>
+                    <div id="scoreDisplay" class="font-black text-xl italic text-orange-600">-- 分</div>
+                </div>
+                <div id="evalContent" class="text-gray-800 text-sm leading-relaxed font-medium"></div>
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex flex-col gap-1 w-32">
+                     <div class="flex items-center gap-1">
+                         <span class="text-[10px] font-bold text-gray-400">AI VOICE</span>
+                    </div>
+                    <select id="voiceSelect" class="w-full border border-gray-300 rounded text-[12px] py-1 px-1 bg-white text-gray-800 font-bold">
+                        <option value="female">👩 女聲 (Female)</option>
+                        <option value="male">👨 男聲 (Male)</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center gap-4 relative">
+                    <button id="playUserAudioBtn" disabled class="w-10 h-10 rounded-full bg-blue-100 text-blue-400 flex items-center justify-center transition disabled:opacity-30 disabled:cursor-not-allowed hover:bg-blue-500 hover:text-white mb-1 shadow-sm" title="聽我的錄音">
+                        <i class="fas fa-headphones"></i>
+                    </button>
+
+                    <div class="relative -top-4">
+                        <button id="recordBtn" class="w-20 h-20 rounded-full bg-gradient-to-br from-red-500 to-red-600 text-white hover:from-red-600 hover:to-red-700 flex items-center justify-center shadow-xl transition transform active:scale-95 border-4 border-white ring-4 ring-gray-100">
+                            <i class="fas fa-microphone text-3xl"></i>
+                        </button>
+                        <div id="recordingIndicator" class="hidden absolute top-0 right-0 w-5 h-5 bg-green-500 rounded-full border-2 border-white animate-pulse"></div>
+                    </div>
+
+                    <button id="playBtn" class="w-10 h-10 rounded-full bg-orange-100 text-orange-600 hover:bg-orange-500 hover:text-white flex items-center justify-center transition shadow-sm mb-1" title="播放全部">
+                        <i class="fas fa-play"></i>
+                    </button>
+                </div>
+
+                <div class="w-32 flex justify-end">
+                     <button id="stopBtn" class="px-4 py-1.5 rounded-full bg-gray-100 text-gray-500 text-xs font-bold hover:bg-gray-200 transition">
+                        <i class="fas fa-stop mr-1"></i> 停止
+                    </button>
+                </div>
+            </div>
+            
+            <div id="statusText" class="text-center text-[10px] text-gray-400 h-4 -mt-1 font-medium">
+                準備就緒 (AI 導讀模式)
+            </div>
+        </div>
+    </div>
+
+    <!-- 自動載入 coolenglish_x1.mp3 -->
+    <audio id="teacherAudio" src="coolenglish_x1.mp3" preload="auto"></audio>
+    <!-- 加入 playsinline 屬性，增加平板相容性 -->
+    <audio id="userAudioPlayback" playsinline></audio>
+
+    <script>
+        const scriptData = [
+            { role: "common", text: "Hi everyone! Welcome to “Eyes on Taiwan” — See why it’s the only one! I'm your host, Student A.", translation: "嗨大家！歡迎來到「Eyes on Taiwan」。我是主持人 A。", keywords: ["Welcome", "host"] },
+            { role: "common", text: "And I’m Student B.", translation: "我是主持人 B。", keywords: [] },
+            { role: "common", text: "Today, in our series “Chew Love,” we are digging into a local Taiwanese street food.", translation: "今天，在我們的「嚼·愛」系列中，我們要深入探討一種台灣在地的街頭美食。", keywords: ["Chew Love", "digging"] },
+            { role: "common", text: "Imagine something that jiggles like a pudding... but explodes with savory flavors. What is it? ... It’s Wagui!", translation: "想像一下，有一種東西像布丁一樣晃動……但在口中爆發出鹹香的滋味。那是什麼？... 是碗粿！", keywords: ["Imagine", "jiggles", "savory"] },
+            { role: "common", text: "It might look like a simple white bowl, but trust me—it’s full of surprises. Soft, savory, and loved by everyone from kids to grandparents!", translation: "它可能看起來像是一碗簡單的白色食物，但相信我——它充滿了驚喜。軟嫩、鹹香，老少咸宜！", keywords: ["simple", "surprises", "loved"] },
+            { role: "common", text: "For us Taiwanese, Wagui is not just food... it’s a childhood memory. It’s the taste of home.", translation: "對我們台灣人來說，碗粿不只是食物……它是童年的回憶。它是家的味道。", keywords: ["memory", "taste of home"] },
+            { role: "common", text: "So, what makes Wagui so special? Let’s find out together. Get your spoons ready—here comes the story of Wagui!", translation: "那麼，是什麼讓碗粿如此特別？讓我們一起來看看。準備好你的湯匙——碗粿的故事即將開始！", keywords: ["special", "spoons"] },
+            { role: "A", text: "Wagui, or bowl rice cake, has been enjoyed in Taiwan for a long time. The word “gui” means rice cake, and “wa” means bowl.", translation: "碗粿，在台灣已經流行很長一段時間了。「粿」的意思是米糕，而「碗」的意思是碗。", keywords: ["bowl rice cake", "enjoyed"] },
+            { role: "B", text: "In Taiwanese Hokkien, “gui” sounds similar to the word “nobility.” Because of this, wagui has been seen as more than just food—it carries a sense of tradition and cultural importance in Taiwanese life.", translation: "在台語中，「粿」的發音聽起來很像「貴」。正因如此，碗粿被視為不僅僅是食物——它承載了台灣生活中的傳統與文化重要性。", keywords: ["Hokkien", "nobility", "tradition"] },
+            { role: "A", text: "With its background explained, we can now move on to the different regional varieties of wagui.", translation: "解釋完背景後，我們現在來看看碗粿的不同區域特色。", keywords: ["background", "varieties"] },
+            { role: "B", text: "Although Taiwan is a small island, wagui comes in many different regional styles. Each version reflects local traditions and creativity.", translation: "雖然台灣是個小島，但碗粿有許多不同的區域風格。每個版本都反映了當地的傳統與創意。", keywords: ["regional styles", "reflects", "creativity"] },
+            { role: "A", text: "For example, in Hakka communities you can find a sweet wagui made with brown sugar. It turns out soft, slightly sticky, and gently sweet.", translation: "例如，在客家社區，你可以找到用黑糖做的甜碗粿。它吃起來軟嫩、微黏，帶有淡淡的甜味。", keywords: ["Hakka", "sweet", "brown sugar"] },
+            { role: "B", text: "Families enjoy it together, especially during festivals or ancestral worship ceremonies.", translation: "家人們會一起享用，特別是在節日或祭祖儀式時。", keywords: ["festivals", "ancestral worship"] },
+            { role: "A", text: "Meanwhile, in northern Taiwan, people often eat Northern savory wagui. The batter is steamed plain, so the cake looks white and smooth.", translation: "同時，在北台灣，人們通常吃北部的鹹碗粿。米漿是原味蒸熟的，所以看起來白白嫩嫩的。", keywords: ["Northern", "steamed plain", "smooth"] },
+            { role: "B", text: "On top, they add minced pork and dried radish, with a drizzle of soy sauce. This version may appear modest, but its taste is balanced and allows the natural rice flavor to stand out.", translation: "上面會加上肉燥和菜脯，再淋上一點醬油。這個版本看起來樸實，但味道平衡，凸顯了天然的米香。", keywords: ["minced pork", "drizzle", "modest"] },
+            { role: "A", text: "Farther south in Tainan, wagui takes on a completely different form. It is often called black wagui because of its darker appearance and richer taste.", translation: "往南走到台南，碗粿的形式截然不同。因為外觀較深、口味較重，常被稱為「黑碗粿」。", keywords: ["Tainan", "black wagui", "richer taste"] },
+            { role: "B", text: "That’s right. Traditional black wagui usually includes pork slices, fried shallots, and mushrooms.", translation: "沒錯。傳統的黑碗粿通常包含肉片、油蔥酥和香菇。", keywords: ["pork slices", "shallots", "mushrooms"] },
+            { role: "A", text: "Adding shrimp or salted egg yolk is considered a more “luxury version,” not the standard style. This gives the dish a stronger aroma and deeper flavor.", translation: "加入蝦米或鹹蛋黃被視為比較「豪華的版本」。這賦予了這道菜更強烈的香氣和深度的風味。", keywords: ["shrimp", "luxury version", "aroma"] },
+            { role: "B", text: "People in Tainan like to eat it with sweet soy sauce, often pairing it with thick fish soup.", translation: "台南人喜歡搭配甜醬油膏吃，通常還會配上一碗魚羹湯。", keywords: ["sweet soy sauce", "pairing", "thick fish soup"] },
+            { role: "A", text: "So, we’ve explored how wagui changes from north to south. Time to put everything together—let’s go over the main types of wagui one by one.", translation: "我們探討了碗粿從北到南的變化。現在來總結一下——讓我們逐一回顧碗粿的主要類型。", keywords: ["explored", "put everything together"] },
+            { role: "B", text: "The first type is Sweet Hakka Wagui. With brown sugar blended into the batter, it has a natural caramel tone and a mild sweetness.", translation: "第一種是客家甜碗粿。黑糖融入米漿中，帶有天然的焦糖色澤和溫和的甜味。", keywords: ["blended", "caramel tone"] },
+            { role: "A", text: "Next is Northern savory wagui. The batter is left plain and white, but when topped with minced pork, dried radish, and soy sauce, it becomes a dish that looks modest yet tastes flavorful.", translation: "接下來是北部鹹碗粿。米漿保持原味白色，加上肉燥、菜脯和醬油後，看起來樸實卻美味。", keywords: ["topped", "flavorful"] },
+            { role: "B", text: "The third variety is the famous Black Wagui from Tainan. Unlike the northern styles, this version is dense and hearty.", translation: "第三種是著名的台南黑碗粿。不同於北部風格，這個版本口感紮實豐富。", keywords: ["dense", "hearty"] },
+            { role: "A", text: "So, whether it is sweet, savory, or rich, wagui illustrates the diversity of Taiwan’s regional culture and culinary creativity.", translation: "所以，無論是甜的、鹹的還是濃郁的，碗粿都展現了台灣區域文化和飲食創意的多樣性。", keywords: ["illustrates", "diversity", "culinary"] },
+            { role: "B", text: "Let’s review some key words from today’s story. The first one is rice cake: wagui is a kind of rice cake.", translation: "讓我們複習一下今天的重點單字。第一個是 rice cake (米糕)。", keywords: ["review", "rice cake"] },
+            { role: "A", text: "Next, we have savory. This means food that is salty or rich, not sweet. Some wagui is savory.", translation: "接著是 savory (鹹香)。意思是食物是鹹的或濃郁的，不是甜的。", keywords: ["savory", "salty"] },
+            { role: "B", text: "Another word is texture. Texture describes how food feels in your mouth. Wagui is soft and chewy.", translation: "另一個字是 texture (口感)。描述食物在嘴裡的感覺。碗粿是軟嫩Q彈的。", keywords: ["texture", "chewy"] },
+            { role: "A", text: "And finally, let’s not forget nobility. In Taiwanese Hokkien, “gui” sounds like this word, which is linked to honor and importance.", translation: "最後，別忘了 nobility (高貴)。在台語中，「粿」聽起來像這個字。", keywords: ["nobility", "honor"] },
+            { role: "B", text: "Together, these words help us talk about wagui in English.", translation: "這些字幫助我們用英文討論碗粿。", keywords: ["Together"] },
+            { role: "A", text: "Yes, and they show that wagui is not only food, but also a symbol of Taiwan’s culture and tradition.", translation: "是的，它們顯示碗粿不只是食物，也是台灣文化和傳統的象徵。", keywords: ["symbol", "culture"] },
+            { role: "common", text: "Wow! Wagui is yummy, special, and full of memories!", translation: "哇！碗粿真是美味、特別，又充滿回憶！", keywords: ["yummy", "memories"] },
+            { role: "common", text: "Next time on Eyes on Taiwan, we’ll bring you more about Taiwan—our culture, our festivals, and maybe even today’s hot news!", translation: "下次在 Eyes on Taiwan，我們會帶給大家更多關於台灣的內容——文化、節慶，甚至可能是熱門新聞！", keywords: ["festivals", "hot news"] },
+            { role: "common", text: "Stay tuned to… Eyes on Taiwan — See why it’s the only one! See you next time! Bye~", translation: "敬請鎖定... Eyes on Taiwan — 看看為什麼它是獨一無二的！下次見！掰掰～", keywords: ["Stay tuned", "Bye"] }
+        ];
+
+        let currentFilter = 'all';
+        let synth = window.speechSynthesis;
+        let voices = [];
+        let recognition;
+        let isRec = false;
+        let mediaRecorder;
+        let audioChunks = [];
+        let userAudioBlob = null;
+        let isPlaying = false;
+        let currentSentenceIndex = 0;
+        let accumulatedTranscript = '';
+        let hasTeacherAudio = false;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderScript();
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = () => { voices = synth.getVoices(); };
+            }
+            setTimeout(() => { voices = synth.getVoices(); }, 500);
+            
+            // ★★★ 使用 sessionStorage 檢查，避免鬼打牆 ★★★
+            if (!sessionStorage.getItem('mic_granted')) {
+                 document.getElementById('browserHintModal').classList.remove('hidden');
+            } else {
+                 checkMicSilently();
+            }
+
+            setupRecording();
+            initAudio();
+            highlightSentence(0);
+            renderHistory();
+            
+            document.getElementById('startPracticeBtn').addEventListener('click', closeBrowserHintAndRequestMic);
+        });
+
+        // ★★★ 核心功能：請求權限 + 寫入 sessionStorage ★★★
+        async function closeBrowserHintAndRequestMic() {
+            document.getElementById('browserHintModal').classList.add('hidden');
+            sessionStorage.setItem('mic_granted', 'true');
+            
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                stream.getTracks().forEach(track => track.stop());
+                document.getElementById('statusText').innerText = "準備就緒 (麥克風已授權)";
+                document.getElementById('statusText').classList.add('text-green-600');
+            } catch (err) {
+                console.log("Mic denied", err);
+                alert("請務必允許麥克風權限，否則無法評分喔！");
+            }
+        }
+
+        async function checkMicSilently() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                stream.getTracks().forEach(track => track.stop());
+                document.getElementById('statusText').innerText = "準備就緒 (麥克風已授權)";
+                document.getElementById('statusText').classList.add('text-green-600');
+            } catch(e) {
+                // 權限可能被移除了
+            }
+        }
+
+        function initAudio() {
+            const audio = document.getElementById('teacherAudio');
+            audio.oncanplay = () => { 
+                hasTeacherAudio = true;
+                document.getElementById('statusText').innerText = "真人音檔已就緒，請按播放鍵";
+                document.getElementById('statusText').classList.add('text-green-600');
+            };
+            audio.onerror = () => {
+                hasTeacherAudio = false;
+                document.getElementById('statusText').innerText = "未偵測到音檔 (使用 AI 導讀)";
+            };
+        }
+
+        window.toggleInstructions = function() {
+            const el = document.getElementById('instructions');
+            const chev = document.getElementById('chevron');
+            el.classList.toggle('open');
+            chev.style.transform = el.classList.contains('open') ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+
+        window.toggleHistory = function() {
+            const el = document.getElementById('historyPanel');
+            el.classList.toggle('hidden');
+            if(!el.classList.contains('hidden')) renderHistory();
+        }
+
+        window.setRoleFilter = function(role) {
+            currentFilter = role;
+            document.querySelectorAll('.role-filter-btn').forEach(btn => {
+                if(btn.dataset.role === role) {
+                    btn.classList.remove('text-gray-500', 'bg-white');
+                    btn.classList.add('bg-gray-800', 'text-white', 'shadow-sm');
+                } else {
+                    btn.classList.add('text-gray-500', 'bg-white');
+                    btn.classList.remove('bg-gray-800', 'text-white', 'shadow-sm');
+                }
+            });
+            document.querySelectorAll('.role-card').forEach(card => {
+                const cardRole = card.dataset.role;
+                card.classList.remove('dimmed');
+                if (currentFilter === 'A' && cardRole === 'B') card.classList.add('dimmed');
+                if (currentFilter === 'B' && cardRole === 'A') card.classList.add('dimmed');
+            });
+        }
+
+        function renderScript() {
+            const container = document.getElementById('scriptContainer');
+            container.innerHTML = '';
+            scriptData.forEach((item, index) => {
+                const div = document.createElement('div');
+                let roleClass = '', badgeHtml = '';
+                
+                if (item.role === 'common') {
+                    roleClass = 'role-common';
+                    badgeHtml = '<span class="role-badge text-[10px] px-2 py-0.5 rounded-full font-bold mb-1 inline-block">Together</span>';
+                } else if (item.role === 'A') {
+                    roleClass = 'role-a';
+                    badgeHtml = '<span class="role-badge text-[10px] px-2 py-0.5 rounded-full font-bold mb-1 inline-block">Student A</span>';
+                } else if (item.role === 'B') {
+                    roleClass = 'role-b';
+                    badgeHtml = '<span class="role-badge text-[10px] px-2 py-0.5 rounded-full font-bold mb-1 inline-block">Student B</span>';
+                }
+
+                div.className = `role-card ${roleClass} bg-white p-3 rounded-lg shadow-sm mb-2 cursor-pointer relative`;
+                div.id = `sentence-${index}`;
+                div.dataset.role = item.role;
+                div.onclick = () => { speakSingleSentence(index); };
+
+                let textHtml = item.text;
+                item.keywords.forEach(word => {
+                    const safeWord = word.replace(/'/g, "\\'");
+                    const regex = new RegExp(`\\b${word}\\b`, 'gi');
+                    textHtml = textHtml.replace(regex, `<span class="keyword-click" onclick="event.stopPropagation(); window.playWord('${safeWord}')" title="聽單字發音">${word}</span>`);
+                });
+
+                div.innerHTML = `
+                    ${badgeHtml}
+                    <div class="flex items-start gap-3">
+                        <div class="flex-1">
+                            <p class="text-base md:text-lg text-gray-800 leading-relaxed font-medium mb-1">${textHtml}</p>
+                            <p class="text-xs md:text-sm text-gray-500">${item.translation}</p>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function getVoice(type) {
+            const engVoices = voices.filter(v => v.lang.startsWith('en'));
+            if(engVoices.length === 0) return null;
+
+            const maleKeywords = ['David', 'Daniel', 'Mark', 'Male'];
+            const femaleKeywords = ['Zira', 'Samantha', 'Susan', 'Female', 'Google US'];
+
+            let voice = null;
+            if (type === 'male') voice = engVoices.find(v => maleKeywords.some(k => v.name.includes(k)));
+            else voice = engVoices.find(v => femaleKeywords.some(k => v.name.includes(k)));
+            
+            return voice || engVoices[0];
+        }
+
+        function speak(text, onEnd) {
+            if (synth.speaking) synth.cancel();
+            
+            const gender = document.getElementById('voiceSelect').value;
+
+            let waguiPhonetic = (gender === 'male') ? "Wah-Guay" : "Wah-Gway";
+            let guiPhonetic = (gender === 'male') ? "Guay" : "Gway";
+            
+            let processed = text.replace(/Wagui/gi, waguiPhonetic);
+            processed = processed.replace(/“gui”/gi, `“${guiPhonetic}”`);
+            processed = processed.replace(/"gui"/gi, `"${guiPhonetic}"`);
+            processed = processed.replace(/\bgui\b/gi, guiPhonetic);
+
+            const u = new SpeechSynthesisUtterance(processed);
+
+            const targetVoice = getVoice(gender);
+            if (targetVoice) {
+                u.voice = targetVoice;
+                u.rate = 1.0; 
+                
+                const maleV = getVoice('male');
+                const femaleV = getVoice('female');
+                
+                if (maleV === femaleV) {
+                    if (gender === 'male') {
+                        u.pitch = 0.95; 
+                    } else {
+                        u.pitch = 1.1;
+                    }
+                } else {
+                    u.pitch = 1.0;
+                }
+            }
+            u.onend = onEnd;
+            synth.speak(u);
+        }
+
+        function speakSingleSentence(index) {
+            stopSpeaking();
+            highlightSentence(index);
+            updateUI();
+            speak(scriptData[index].text, () => {});
+        }
+
+        window.playWord = function(word) {
+            stopSpeaking();
+            speak(word);
+        };
+
+        function playAll(index) {
+            if (index >= scriptData.length) {
+                stopSpeaking();
+                return;
+            }
+            isPlaying = true;
+            updateUI();
+            highlightSentence(index);
+            
+            const el = document.getElementById(`sentence-${index}`);
+            if(el) {
+                const rect = el.getBoundingClientRect();
+                if(rect.top < 100 || rect.bottom > window.innerHeight - 200) {
+                    el.scrollIntoView({behavior: "smooth", block: "center"});
+                }
+            }
+
+            const audio = document.getElementById('teacherAudio');
+            
+            if (hasTeacherAudio && index === 0) {
+                audio.currentTime = 0;
+                audio.play().catch(e => {
+                    speak(scriptData[index].text, () => {
+                        if (isPlaying) setTimeout(() => playAll(index + 1), 500);
+                    });
+                });
+                audio.onended = () => { stopSpeaking(); };
+            } 
+            else if (hasTeacherAudio && !audio.paused) {
+                // Keep playing
+            }
+            else {
+                speak(scriptData[index].text, () => {
+                    if (isPlaying) setTimeout(() => playAll(index + 1), 500);
+                });
+            }
+        }
+
+        function stopSpeaking() {
+            synth.cancel();
+            isPlaying = false;
+            
+            const teacherAudio = document.getElementById('teacherAudio');
+            if(!teacherAudio.paused) { teacherAudio.pause(); teacherAudio.currentTime = 0; }
+
+            if(recognition) try{recognition.stop()}catch(e){}
+            if(mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+            isRec = false;
+            const userAudio = document.getElementById('userAudioPlayback');
+            if(!userAudio.paused) userAudio.pause();
+            updateUI();
+        }
+
+        function highlightSentence(index) {
+            document.querySelectorAll('.role-card').forEach(d => d.classList.remove('active-sentence'));
+            const div = document.getElementById(`sentence-${index}`);
+            if(div) {
+                div.classList.add('active-sentence');
+                div.classList.remove('dimmed'); 
+                currentSentenceIndex = index;
+            }
+        }
+
+        function updateUI() {
+            const playBtn = document.getElementById('playBtn');
+            const recordBtn = document.getElementById('recordBtn');
+            const status = document.getElementById('statusText');
+            const recInd = document.getElementById('recordingIndicator');
+            const playUserBtn = document.getElementById('playUserAudioBtn');
+            const userAudio = document.getElementById('userAudioPlayback');
+            const teacherAudio = document.getElementById('teacherAudio');
+
+            if (isPlaying || !teacherAudio.paused) {
+                playBtn.innerHTML = '<i class="fas fa-pause"></i>';
+                playBtn.classList.replace('bg-orange-100', 'bg-orange-500');
+                playBtn.classList.replace('text-orange-600', 'text-white');
+                status.innerText = !teacherAudio.paused ? "真人導讀中..." : "AI 導讀中...";
+            } else {
+                playBtn.innerHTML = '<i class="fas fa-play"></i>';
+                playBtn.classList.replace('bg-orange-500', 'bg-orange-100');
+                playBtn.classList.replace('text-white', 'text-orange-600');
+                status.innerText = isRec ? "錄音中..." : "準備就緒";
+            }
+
+            if (isRec) {
+                recordBtn.innerHTML = '<i class="fas fa-stop text-2xl"></i>';
+                recInd.classList.remove('hidden');
+                status.classList.add('text-red-500');
+            } else {
+                recordBtn.innerHTML = '<i class="fas fa-microphone text-2xl"></i>';
+                recInd.classList.add('hidden');
+                status.classList.remove('text-red-500');
+            }
+
+            if (userAudioBlob) {
+                playUserBtn.disabled = false;
+                playUserBtn.classList.remove('opacity-30', 'cursor-not-allowed');
+                if (!userAudio.paused) {
+                    playUserBtn.innerHTML = '<i class="fas fa-pause"></i>';
+                    playUserBtn.classList.replace('bg-blue-100', 'bg-blue-500');
+                    playUserBtn.classList.replace('text-blue-400', 'text-white');
+                } else {
+                    playUserBtn.innerHTML = '<i class="fas fa-headphones"></i>';
+                    playUserBtn.classList.replace('bg-blue-500', 'bg-blue-100');
+                    playUserBtn.classList.replace('text-white', 'text-blue-400');
+                }
+            }
+        }
+
+        async function setupRecording() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if(!SpeechRecognition) return;
+            
+            recognition = new SpeechRecognition();
+            recognition.lang = 'en-US';
+            recognition.continuous = true;
+            recognition.interimResults = true;
+
+            const recordBtn = document.getElementById('recordBtn');
+            const resultPanel = document.getElementById('evalResultPanel');
+            const resultContent = document.getElementById('evalContent');
+            const playUserBtn = document.getElementById('playUserAudioBtn');
+            const userAudioEl = document.getElementById('userAudioPlayback');
+
+            userAudioEl.onended = () => updateUI();
+
+            recognition.onresult = (e) => {
+                let interim = '';
+                accumulatedTranscript = '';
+                for(let i=0; i<e.results.length; ++i) {
+                    accumulatedTranscript += e.results[i][0].transcript;
+                    if(!e.results[i].isFinal) interim += e.results[i][0].transcript;
+                }
+                resultContent.innerHTML = `<span class="text-xs text-gray-400">聽音辨識中...</span><br><span class="text-gray-600">${accumulatedTranscript}</span>`;
+                resultPanel.classList.remove('hidden');
+            };
+
+            recordBtn.addEventListener('click', async () => {
+                if(!isRec) {
+                    stopSpeaking();
+                    accumulatedTranscript = '';
+                    
+                    // ★★★ 關鍵修正：平板/手機相容性設定 ★★★
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        
+                        let options = {};
+                        // 讓瀏覽器自動選擇支援的格式，不強制指定，解決相容性問題
+                        
+                        mediaRecorder = new MediaRecorder(stream);
+                        audioChunks = [];
+                        mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                        mediaRecorder.onstop = () => {
+                            const type = mediaRecorder.mimeType || ''; // 平板可能為空，設為空字串讓瀏覽器偵測
+                            userAudioBlob = new Blob(audioChunks, type ? { type } : undefined);
+                            userAudioEl.src = URL.createObjectURL(userAudioBlob);
+                            userAudioEl.load(); // ★★★ 強制載入，解決平板無法播放問題 ★★★
+                            updateUI();
+                        };
+                        mediaRecorder.start();
+                    } catch(e) { 
+                        console.error("Mic Error:", e);
+                        alert("無法啟動麥克風：請檢查瀏覽器權限或裝置設定。");
+                        return; 
+                    }
+
+                    try {
+                        recognition.start();
+                        isRec = true;
+                        updateUI();
+                        resultPanel.classList.remove('hidden');
+                        resultContent.innerHTML = "準備錄音...";
+                    } catch(e) {
+                        console.log("Rec start retry");
+                        recognition.stop();
+                        setTimeout(() => recognition.start(), 200);
+                        isRec = true;
+                        updateUI();
+                    }
+
+                } else {
+                    if(recognition) recognition.stop();
+                    if(mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+                    
+                    isRec = false;
+                    updateUI();
+                    
+                    setTimeout(() => {
+                        if(accumulatedTranscript.trim()) {
+                            evaluatePronunciation(accumulatedTranscript);
+                        } else {
+                            resultContent.innerHTML = "<span class='text-gray-500'>未偵測到清晰語音，請重試。</span>";
+                        }
+                    }, 800);
+                }
+            });
+
+            playUserBtn.addEventListener('click', () => {
+                if(!userAudioBlob) return;
+                if(userAudioEl.paused) {
+                    if(isPlaying) stopSpeaking();
+                    userAudioEl.play();
+                } else {
+                    userAudioEl.pause();
+                }
+                updateUI();
+            });
+        }
+
+        function evaluatePronunciation(spoken) {
+            const target = scriptData[currentSentenceIndex].text;
+            const cleanTarget = target.toLowerCase().replace(/[.,!?;:"“”]/g, "").split(/\s+/);
+            
+            let processedSpoken = spoken.toLowerCase();
+            const aliases = ['wagui', 'wa gui', 'why we', 'what we', 'white way', 'walk way', 'huawei', 'highway', 'water', 'way', 'we', 'gway', 'guay', 'wa', 'gui', 'wah'];
+            aliases.forEach(alias => {
+                processedSpoken = processedSpoken.replace(alias, 'wagui');
+            });
+            const cleanSpoken = processedSpoken.replace(/[.,!?;:"“”]/g, "").split(/\s+/);
+            
+            let html = '';
+            let spokenIdx = 0;
+            let correctCount = 0;
+
+            cleanTarget.forEach(word => {
+                let found = false;
+                const isSpecial = ['wagui', 'wa', 'gui'].includes(word);
+
+                for(let i = spokenIdx; i < Math.min(spokenIdx + 6, cleanSpoken.length); i++) {
+                    const spokenWord = cleanSpoken[i];
+                    if(spokenWord.includes(word) || word.includes(spokenWord)) {
+                        found = true;
+                        spokenIdx = i + 1;
+                        break;
+                    }
+                    if (word === 'wagui' && ['wagui', 'wa', 'gui', 'gway', 'guay'].some(s => spokenWord.includes(s))) {
+                        found = true;
+                        spokenIdx = i + 1;
+                        break;
+                    }
+                }
+
+                if (!found && isSpecial && cleanSpoken.length > 0) found = true;
+
+                const safeWord = word.replace(/'/g, "\\'");
+                if(found) {
+                    correctCount++;
+                    html += `<span class="eval-correct mr-1">${word}</span>`;
+                } else {
+                    html += `<span class="eval-missed mr-1" onclick="window.playWord('${safeWord}')" title="點擊聽發音">${word}</span>`;
+                }
+            });
+            
+            const score = Math.round((correctCount / cleanTarget.length) * 100);
+            const scoreClass = score >= 80 ? 'text-green-600' : (score >= 60 ? 'text-orange-500' : 'text-red-500');
+            const feedback = score === 100 ? "Perfect!" : (score >= 80 ? "Great Job!" : (score >= 60 ? "Good!" : "Keep Trying!"));
+
+            document.getElementById('scoreDisplay').innerHTML = `${score} 分 <span class="text-sm font-normal text-gray-500">(${feedback})</span>`;
+            document.getElementById('scoreDisplay').className = `font-black text-xl italic ${scoreClass}`;
+            document.getElementById('evalContent').innerHTML = html;
+
+            saveHistory(score);
+        }
+
+        function saveHistory(score) {
+            const history = JSON.parse(localStorage.getItem('wagui_history') || '[]');
+            const now = new Date();
+            const timeStr = `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+            
+            const sentencePreview = scriptData[currentSentenceIndex].text.substring(0, 20) + "...";
+            
+            history.unshift({ score, time: timeStr, sentence: sentencePreview, role: scriptData[currentSentenceIndex].role });
+            if(history.length > 20) history.pop(); 
+            
+            localStorage.setItem('wagui_history', JSON.stringify(history));
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const history = JSON.parse(localStorage.getItem('wagui_history') || '[]');
+            const listEl = document.getElementById('historyList');
+            
+            if(history.length === 0) {
+                listEl.innerHTML = '<div class="text-center text-gray-400 text-sm py-8">尚未有練習紀錄，快去錄音吧！</div>';
+                return;
+            }
+
+            listEl.innerHTML = history.map(item => {
+                const scoreColor = item.score >= 80 ? 'bg-green-100 text-green-700' : (item.score >= 60 ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-700');
+                const width = Math.max(item.score, 10) + '%';
+                const barColor = item.score >= 80 ? 'bg-green-500' : (item.score >= 60 ? 'bg-orange-400' : 'bg-red-400');
+                
+                return `
+                    <div class="bg-white border border-gray-100 rounded-lg p-2 shadow-sm">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-xs font-bold text-gray-500">${item.time}</span>
+                            <span class="text-xs px-2 py-0.5 rounded-full font-bold ${scoreColor}">${item.score}分</span>
+                        </div>
+                        <div class="text-xs text-gray-700 mb-1 truncate">${item.sentence}</div>
+                        <div class="w-full bg-gray-100 rounded-full h-1.5">
+                            <div class="history-bar h-1.5 rounded-full ${barColor}" style="width: ${width}"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.clearHistory = function() {
+            if(confirm("確定要清除所有練習紀錄嗎？")) {
+                localStorage.removeItem('wagui_history');
+                renderHistory();
+            }
+        }
+
+        window.closeEvalPanel = function() {
+            document.getElementById('evalResultPanel').classList.add('hidden');
+        }
+
+        document.getElementById('playBtn').addEventListener('click', () => {
+            if(isPlaying) stopSpeaking();
+            else playAll(currentSentenceIndex);
+        });
+        document.getElementById('stopBtn').addEventListener('click', stopSpeaking);
+
+    </script>
+</body>
+</html>
